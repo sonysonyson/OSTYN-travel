@@ -330,11 +330,20 @@
     }
     html += '<button type="button" class="tab tab--add" data-action="add-day">＋ 일자 추가</button>';
     el.tabs.innerHTML = html;
+    scrollTabIntoView();
+  }
+
+  /** 선택된 탭이 탭 줄 안에 보이게 — 이미 다 보이면 움직이지 않음 */
+  function scrollTabIntoView() {
     const active = el.tabs.querySelector('[aria-selected="true"]');
-    if (active) {
-      const left = active.offsetLeft - (el.tabs.clientWidth - active.offsetWidth) / 2;
-      el.tabs.scrollTo({ left: Math.max(0, left) });
-    }
+    if (!active) return;
+    // offsetLeft 는 .tabs 가 아닌 바깥 sticky 영역 기준이라 PC(가운데 정렬 여백)에서 어긋남 → 화면 좌표로 계산
+    const box = el.tabs.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    const pad = parseFloat(getComputedStyle(el.tabs).paddingLeft) || 0;
+    if (tab.left >= box.left + pad && tab.right <= box.right - pad) return;
+    const target = el.tabs.scrollLeft + (tab.left - box.left) - (box.width - tab.width) / 2;
+    el.tabs.scrollTo({ left: Math.max(0, target) });
   }
 
   function renderTimeline() {

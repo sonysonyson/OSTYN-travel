@@ -1,5 +1,12 @@
 # 작업 일지
 
+## 2026-12-25 (2)
+- [x] 내부 `OSTYN-travel/.git` 삭제, 첫 커밋, 사용자가 만든 `OSTYN-travel` 레포로 push 방법 안내
+- [x] 버그: PC 에서 Day 탭 클릭 시 탭 줄 스크롤이 엉뚱한 곳으로 밀림
+  - 원인: `offsetLeft` 가 `.tabs` 가 아니라 바깥 sticky `.tabs-wrap` 기준 → PC 의 가운데 정렬 여백만큼 어긋남 (모바일은 여백 0 이라 정상)
+  - 수정: `scrollTabIntoView()` — 화면 좌표(getBoundingClientRect)로 계산, 선택 탭이 이미 다 보이면 스크롤 안 함
+  - 검증: 1920/1280/375px 에서 탭 10회 클릭, 선택 탭이 항상 보임
+
 ## 2026-12-25
 - [x] 요구정의서(travel_template.md) 기준으로 여행 플래너 첫 구현
   - `index.html`, `css/style.css`, `js/data.js`, `js/app.js`
