@@ -1,0 +1,521 @@
+/**
+ * 여행 설정값 · 카테고리 · TIP 항목 · 샘플 TIP · 샘플 일정
+ * (요구정의서 travel_template.md §5~§8)
+ *
+ * @typedef {'FOOD'|'TOUR'|'HOTEL'|'MOVE'|'ETC'} Category
+ *
+ * @typedef {Object} ScheduleItem
+ * @property {string} id            샘플: 'demo-N'(바꾸지 않음) / 사용자: `${Date.now()}-${random}`
+ * @property {number} day           1, 2, 3...
+ * @property {string} time          'HH:mm'
+ * @property {string} title         장소 또는 활동명
+ * @property {Category} category
+ * @property {number} [cost]        예상 비용 (엔)
+ * @property {string} [memo]        최대 100자
+ * @property {boolean} isCompleted
+ * @property {boolean} [recommended] 추천 일정
+ * @property {[number, number]} [geo] 지도 경로용 좌표 [위도, 경도] (근사값)
+ * @property {TipInfo} [tip]
+ * @property {boolean} [tipDeleted] 사용자가 TIP 을 삭제함 → 샘플 TIP 자동 복원 안 함
+ *
+ * @typedef {Object} TipInfo
+ * @property {string} [warning] @property {string} [hours] @property {string} [closed]
+ * @property {string} [price] @property {string} [reserve] @property {string} [parking]
+ * @property {string} [payment] @property {string} [prepare] @property {string} [tips]
+ * @property {string} [address] @property {string} [navcode] @property {string} [phone]
+ * @property {string} [url]
+ * @property {{name:string,is24h:boolean,maxFee?:string,fee?:string,mapUrl?:string}[]} [parkingSpots] 최대 5
+ * @property {number} [rev]        샘플 TIP 버전 (DEMO_TIPS_REV)
+ * @property {string} updatedAt    정보 확인일 'YYYY-MM-DD'
+ * @property {'demo'|'user'} source
+ *
+ * @typedef {Object} TripPlan
+ * @property {string} id           '{slug}-{YYYY}'
+ * @property {string} title
+ * @property {string} startDate    'YYYY-MM-DD'
+ * @property {string} endDate
+ * @property {number} totalDays
+ * @property {number} [demoRev]    저장 데이터가 반영한 샘플 일정 버전 (DEMO_PLAN_REV)
+ * @property {ScheduleItem[]} schedules
+ */
+(function () {
+  'use strict';
+
+  window.TRIP_CONFIG = {
+    slug: 'ostyn',
+    planId: 'ostyn-2027',
+    title: '오타루·삿포로·도쿄·요코하마·나고야 겨울 여행',
+    startDate: '2027-01-02',
+    endDate: '2027-01-17',
+    destination: '일본',
+    destinationLocal: '日本',
+    currency: { symbol: '¥', step: 100 },
+    useNavcode: false,      // 대중교통 여행
+    useParkingSpots: false, // 렌터카 없음
+  };
+
+  /** 로고(파비콘 공용) — 눈 덮인 산 + 붉은 해 + 눈송이 */
+  window.LOGO_SVG =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
+    '<defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">' +
+    '<stop offset="0" stop-color="#8ea6ff"/><stop offset="1" stop-color="#c7a8ff"/></linearGradient></defs>' +
+    '<rect width="64" height="64" rx="16" fill="url(#lg)"/>' +
+    '<circle cx="44" cy="20" r="7" fill="#ff8a9b"/>' +
+    '<path d="M6 50 L26 22 L35 33 L40 27 L58 50 Z" fill="#4b5fc9"/>' +
+    '<path d="M20 30.5 L26 22 L32 30 L29 28.5 L26 31 L23 28.5 Z" fill="#fff"/>' +
+    '<g stroke="#fff" stroke-width="2" stroke-linecap="round">' +
+    '<path d="M14 12v10M9 17h10M10.5 13.5l7 7M17.5 13.5l-7 7"/></g>' +
+    '<rect x="6" y="50" width="52" height="4" rx="2" fill="#fff" opacity=".85"/>' +
+    '</svg>';
+
+  window.CATEGORIES = {
+    FOOD: { label: '식사', icon: '🍣' },
+    TOUR: { label: '관광', icon: '⛩️' },
+    HOTEL: { label: '숙소', icon: '🏨' },
+    MOVE: { label: '이동', icon: '🚄' },
+    ETC: { label: '기타', icon: '📌' },
+  };
+
+  const ALL_TIP_FIELDS = [
+    { key: 'warning', icon: '⚠️', label: '주의' },
+    { key: 'hours', icon: '🕒', label: '영업시간' },
+    { key: 'closed', icon: '🚫', label: '휴무일' },
+    { key: 'price', icon: '💴', label: '요금' },
+    { key: 'reserve', icon: '📋', label: '사전정보·예약' },
+    { key: 'parking', icon: '🅿️', label: '주차' },
+    { key: 'payment', icon: '💳', label: '결제' },
+    { key: 'prepare', icon: '🎒', label: '준비물' },
+    { key: 'tips', icon: '💡', label: '꿀팁' },
+    { key: 'address', icon: '📍', label: '주소' },
+    { key: 'navcode', icon: '🧭', label: '내비 코드' },
+    { key: 'phone', icon: '☎️', label: '전화' },
+    { key: 'url', icon: '🔗', label: '참고 링크' },
+  ];
+  window.TIP_FIELDS = ALL_TIP_FIELDS.filter(
+    (f) => (f.key !== 'navcode' || window.TRIP_CONFIG.useNavcode) &&
+           (f.key !== 'parking' || window.TRIP_CONFIG.useParkingSpots)
+  );
+
+  window.DEMO_TIPS_REV = 1;
+  window.DEMO_TIPS_UPDATED = '2026-12-25';
+  window.DEMO_PLAN_REV = 1;
+  window.MAX_PARKING_SPOTS = 5;
+
+  /* ---------- 공통 문구 ---------- */
+  const SNOW_WARNING = '눈길·빙판길 미끄럼 주의 — 미끄럼 방지 신발 또는 탈착식 아이젠 권장';
+  const WINTER_PREPARE = '방한 외투·장갑·모자, 핫팩, 보조배터리(추위에 배터리 빨리 닳음)';
+  const TOUR_PREPARE = WINTER_PREPARE + ', 간식·물, 여권(본인 확인용)';
+  const TOUR_TIPS = '버스 번호·가이드 연락처를 미리 캡처\n집결 10분 전 도착, 지각 시 대기 없이 출발할 수 있음\n투어 내 방문 순서·시각은 날씨·도로 사정에 따라 바뀜';
+  const CHIIKAWA_TIPS = '매장마다 한정 메뉴·굿즈가 다름\n오픈 직후·주말·연휴에는 대기열, 정리권·입장 제한 운영 여부는 공식 SNS 공지로 확인';
+  const IC_CARD = 'Suica·PASMO·Kitaca 등 교통 IC 카드(모바일 Suica 포함)로 JR·지하철 대부분 이용 가능';
+
+  /** 샘플 TIP — 확인되지 않은 영업시간·요금은 넣지 않고 "자료별 상이"로 표시 */
+  window.DEMO_TIPS = {
+    'demo-1': {
+      tips: '대한항공은 인천공항 제2여객터미널(T2)\n셀프 체크인·자동 수하물 위탁을 쓰면 대기 시간 단축',
+      prepare: '여권, 전자항공권, Visit Japan Web 입국 QR(사전 등록)',
+    },
+    'demo-3': {
+      tips: 'Visit Japan Web QR 을 미리 띄워두면 입국심사·세관 통과가 빠름\n국제선 → 국내선 터미널은 실내 연결통로로 도보 이동',
+    },
+    'demo-4': {
+      tips: '국내선 터미널 2층 쇼핑 구역에 기념품점이 모여 있음\n1/8 에 다시 오므로 첫날은 구경 위주, 큰 쇼핑은 마지막 날에',
+    },
+    'demo-5': {
+      tips: '신치토세공항역에서 JR 쾌속 에어포트 탑승, 오타루 직통이 아니면 삿포로에서 환승\n' + IC_CARD,
+      reserve: '지정석(u시트)은 혼잡 시간대에 미리 확보하면 편함',
+    },
+    'demo-8': {
+      warning: SNOW_WARNING,
+      reserve: '입장 대기 상황은 공식 SNS 공지 확인 (자료별 상이)',
+      tips: CHIIKAWA_TIPS + '\n사카이마치 거리 쪽이라 이후 르타오·오르골당과 동선이 이어짐',
+    },
+    'demo-12': {
+      warning: SNOW_WARNING + '\n운하 가장자리는 눈에 덮여 경계가 잘 안 보임',
+      tips: '아사쿠사바시(浅草橋) 쪽이 운하 대표 포토존\n해가 일찍 지므로(16시대) 가스등이 켜진 뒤가 예쁨',
+    },
+    'demo-14': {
+      tips: '도미 인 체인은 대욕장과 밤 무료 야식 소바(요나키 소바) 서비스가 유명 — 제공 시간은 프런트 확인',
+    },
+    'demo-22': {
+      tips: '징기스칸은 옷에 냄새가 많이 배므로 겉옷은 가게 비닐·봉투에 보관\n인기점이라 예약 시간 엄수',
+    },
+    'demo-23': {
+      tips: '스스키노 교차로의 대형 니카 위스키 간판은 삿포로 야경 대표 사진 스폿\n교차로 대각선 건너편 인도에서 찍으면 간판 전체가 들어옴',
+    },
+    'demo-25': {
+      tips: '삿포로는 술자리 마무리로 파르페를 먹는 "시메 파르페" 문화가 유명\n인기점은 밤 늦게까지 줄 서므로 대기 시간 고려',
+    },
+    'demo-27': {
+      tips: '이시야 제과 "시로이 코이비토" 테마파크 — 공장 견학 구역·과자 만들기 체험(예약제)\n겨울에는 정원 일루미네이션 (기간 확인)',
+      reserve: '과자 만들기 체험은 사전 예약 권장',
+    },
+    'demo-32': {
+      reserve: '시간제 무제한 — 제한 시간·마지막 주문 시각은 예약 시 확인',
+      tips: '게 껍데기용 가위·장갑을 받으면 속도가 빨라짐',
+    },
+    'demo-36': { warning: SNOW_WARNING, prepare: TOUR_PREPARE, tips: TOUR_TIPS },
+    'demo-37': {
+      tips: '겨울 명물 "펭귄 산책"은 적설 상황에 따라 진행 (하루 1~2회, 시각은 현지 안내 확인)\n실외 이동이 많아 방한 필수',
+    },
+    'demo-46': {
+      warning: SNOW_WARNING,
+      prepare: TOUR_PREPARE + ', 저녁 대용 간식',
+      tips: TOUR_TIPS + '\n복귀 22:10 예정 — 저녁을 투어 중 해결해야 함',
+    },
+    'demo-50': {
+      tips: '겨울에는 해 진 뒤 청의 호수 라이트업 진행 (기간·시간 자료별 상이)\n삼각대는 다른 관광객 통행을 막지 않게',
+    },
+    'demo-51': {
+      tips: '신후라노 프린스 호텔 숲속의 통나무 공방 상점가\n밤 조명과 눈 덮인 오두막이 포토존, 수공예품 쇼핑',
+    },
+    'demo-58': {
+      tips: '모이와산 로프웨이 + 미니 케이블카로 정상까지 — "일본 신 3대 야경"\n해 질 무렵 올라가 일몰→야경을 연속으로 보는 것이 좋음',
+      warning: '정상 전망대는 바람이 강하고 매우 추움',
+      prepare: WINTER_PREPARE,
+    },
+    'demo-62': {
+      tips: '수프 맛·매운 단계·밥 양을 고르는 방식\n오픈 직후 대기가 길면 공항 내 수프카레 가게로 대체',
+    },
+    'demo-64': {
+      tips: '국내선 터미널에 로이스 초콜릿 월드, 도라에몽 와쿠와쿠 스카이파크, 홋카이도 라멘 도장 등 볼거리가 모여 있음\n출발 45분 전에는 보안검색 통과',
+    },
+    'demo-68': {
+      tips: '게이큐선으로 시나가와 → JR 야마노테선 이케부쿠로 → JR 사이쿄선 주조\n큰 짐이 있으면 출퇴근 시간 혼잡 주의\n' + IC_CARD,
+    },
+    'demo-72': {
+      reserve: '오픈런 — 대기 상황·정리권 여부는 공식 SNS 공지 확인',
+      tips: CHIIKAWA_TIPS + '\n구라즈쿠리 거리와 가까워 이후 관광 동선이 이어짐',
+    },
+    'demo-76': {
+      tips: '도미 모양 오미쿠지를 낚싯대로 낚는 "다이 미쿠지"(鯛みくじ)가 SNS 명물\n인연·결혼 신사로 유명해 커플 방문 많음',
+    },
+    'demo-78': {
+      reserve: '오마카세는 지각·노쇼 시 위약금이 있는 경우가 많음 — 예약 확인 메일 캡처',
+      tips: '상호·위치가 정해지면 이 일정에 좌표를 넣으면 지도 경로에 표시됨',
+    },
+    'demo-83': {
+      tips: '시바공원 언덕(4호지 부근)이 도쿄 타워 정면 구도로 유명\n밤에는 라이트업으로 분위기가 달라져 낮/밤 비교 사진 추천',
+    },
+    'demo-87': {
+      tips: '스카이트리 타운 솔라마치는 캐릭터숍이 많아 굿즈 헌팅 동선에 좋음\n전망대는 일몰 무렵 혼잡',
+    },
+    'demo-97': {
+      tips: 'OMO 레인저(직원)가 안내하는 동네 산책·체험 프로그램 — 종류·시간·요금은 프런트·공식 사이트 확인',
+    },
+    'demo-102': {
+      reserve: '오픈런 — 고마치도리는 주말·연휴에 매우 혼잡',
+      tips: CHIIKAWA_TIPS,
+    },
+    'demo-106': {
+      warning: '실제 철도 건널목 — 차도·선로 안에서 촬영 금지, 현지 경비원 안내 따르기',
+      tips: '슬램덩크 오프닝 장면으로 유명한 에노덴 건널목\n열차와 바다가 함께 나오는 구도는 언덕 위 인도 쪽에서',
+    },
+    'demo-107': {
+      tips: '겨울 에노시마 일루미네이션 "쇼난의 보석"(湘南の宝石) — 사무엘 코킹 원·전망등대 일대 (기간·요금 확인)\n에노시마 다리에서 보는 일몰과 후지산 실루엣도 포토존',
+    },
+    'demo-113': {
+      tips: '쇼와 레트로 거리를 재현한 관내가 포토존\n여러 가게를 돌려면 미니 라멘 사이즈로 주문\n입장료·영업시간은 자료별 상이 — 방문 전 확인',
+    },
+    'demo-125': {
+      closed: '화요일 휴원 (공휴일·특별 기간 예외 있음, 방문 전 확인)',
+      reserve: '티켓은 날짜 지정 사전 구매제 (해외용 판매 사이트 이용) — 구역별 입장 조건 확인',
+      tips: '아이치 엑스포 기념공원 안에 구역이 흩어져 있어 공원 내 이동 시간이 꽤 걸림\n리니모 아이치큐하쿠키넨코엔역 하차',
+      prepare: WINTER_PREPARE + ', 티켓 QR, 여권',
+    },
+    'demo-127': {
+      reserve: '13:00 예약 — 입장 시간 엄수',
+      tips: '실내 전시라 추운 날 오후 일정으로 좋음',
+    },
+    'demo-129': {
+      tips: '히쓰마부시는 ① 그대로 ② 양념(파·김·와사비) ③ 오차즈케 순으로 세 가지 방식으로 먹고, 마지막은 마음에 든 방식으로\n인기점이라 대기 번호표 발급 후 주변 쇼핑',
+    },
+    'demo-131': {
+      tips: '나고야역 미들랜드 스퀘어 최상층의 야외형 전망 회랑\n운영 종료 시각 전 마지막 입장 시간 확인 (자료별 상이)',
+    },
+    'demo-133': { warning: SNOW_WARNING, prepare: TOUR_PREPARE, tips: TOUR_TIPS },
+    'demo-135': {
+      warning: SNOW_WARNING + '\n갓쇼즈쿠리 민가는 실제 주민 거주지 — 사유지 출입·드론 금지',
+      tips: '시로야마 전망대에서 마을 전체를 내려다보는 구도가 대표 포토존',
+    },
+    'demo-139': { warning: SNOW_WARNING, prepare: TOUR_PREPARE + ', 온천용 수건', tips: TOUR_TIPS },
+    'demo-141': {
+      tips: '일본 3대 명천 중 하나로 꼽히는 온천 마을\n족욕 시설이 곳곳에 있어 짧은 시간에도 즐길 수 있음',
+      prepare: '작은 수건, 문신이 있으면 입욕 가능 여부 확인',
+    },
+    'demo-149': {
+      tips: '천수각(대천수)은 목조 복원 공사로 내부 입장 불가 상태가 이어지고 있음 — 혼마루고텐(본환어전) 관람이 중심\n짐은 숙소에 맡기고 가볍게',
+      hours: '자료별 상이 — 방문 전 공식 사이트 확인',
+    },
+    'demo-154': {
+      tips: '대한항공은 주부국제공항 제1터미널\n출국 전 면세 구역 쇼핑 시간 고려',
+      prepare: '여권, 전자항공권, 액체류 기내 반입 규정 확인',
+    },
+  };
+
+  /** 샘플 TIP 생성 (rev·확인일·source 부착) */
+  window.buildDemoTip = function (id) {
+    const t = window.DEMO_TIPS[id];
+    if (!t) return undefined;
+    return Object.assign(JSON.parse(JSON.stringify(t)), {
+      rev: window.DEMO_TIPS_REV,
+      updatedAt: window.DEMO_TIPS_UPDATED,
+      source: 'demo',
+    });
+  };
+
+  /* ---------- 좌표 (지도 경로용 근사값) ---------- */
+  const P = {
+    ICN: [37.4692, 126.4335], CTS: [42.7752, 141.6923],
+    OTARU_ST: [43.1979, 140.9937], DORMY: [43.1972, 140.9948], SANKAKU: [43.1985, 140.9930],
+    CHII_OTARU: [43.1918, 141.0045], KAMAEI: [43.1938, 141.0030], LETAO: [43.1903, 141.0075],
+    ORGEL: [43.1895, 141.0085], CANAL: [43.1993, 141.0008], KUROSAWA: [43.1966, 140.9985],
+    KITAICHI: [43.1945, 141.0028], SUSHI_ST: [43.1960, 141.0010],
+    SAPPORO_ST: [43.0687, 141.3508], SUSUKINO_ST: [43.0556, 141.3530], QUINTESSA: [43.0528, 141.3548],
+    HITSUJIZA: [43.0540, 141.3520], NIKKA: [43.0555, 141.3535], TANUKI: [43.0580, 141.3520],
+    PARFAIT: [43.0548, 141.3510], SHIROI: [43.0886, 141.2715], RAMEN_YOKOCHO: [43.0552, 141.3542],
+    CLOCK: [43.0625, 141.3536], TVTOWER: [43.0611, 141.3564], KANIZA: [43.0545, 141.3550],
+    DONKI_SAP: [43.0577, 141.3555], ODORI_BUS: [43.0598, 141.3505],
+    ASAHIYAMA: [43.7684, 142.4799], SHIROHIGE: [43.4795, 142.6380], XTREE: [43.5560, 142.4250],
+    SHIKISAI: [43.4765, 142.4710], AOIIKE: [43.4943, 142.6140], NINGLE: [43.3200, 142.3540],
+    SUMIRE: [43.0546, 141.3518], NIJO: [43.0590, 141.3580], JINGU: [43.0540, 141.3080],
+    MARUYAMA: [43.0560, 141.3170], BEER: [43.0716, 141.3687], MOIWA: [43.0230, 141.3220],
+    IZAKAYA_SAP: [43.0560, 141.3540], GARAKU: [43.0573, 141.3537],
+    HND: [35.5494, 139.7798], JUJO: [35.7600, 139.7220], JUJO_GINZA: [35.7592, 139.7212],
+    KAWAGOE_ST: [35.9070, 139.4826], CHII_KAWAGOE: [35.9225, 139.4830], TOKI: [35.9245, 139.4832],
+    UNAGI: [35.9205, 139.4850], KASHIYA: [35.9265, 139.4810], HIKAWA: [35.9283, 139.4885],
+    IKEBUKURO: [35.7295, 139.7109], SUNSHINE: [35.7290, 139.7193], SHIBA: [35.6567, 139.7480],
+    DAIMON: [35.6563, 139.7550], SENSOJI: [35.7148, 139.7967], SKYTREE: [35.7101, 139.8107],
+    TOKYO_ST: [35.6800, 139.7675],
+    OMO7: [35.4440, 139.6370], CHINATOWN: [35.4425, 139.6450], AKARENGA: [35.4527, 139.6425],
+    NOGE: [35.4495, 139.6295], KAMAKURA_ST: [35.3192, 139.5503], CHII_KAMA: [35.3212, 139.5518],
+    HACHIMANGU: [35.3259, 139.5564], SHIRASU: [35.3200, 139.5510], DAIBUTSU: [35.3167, 139.5358],
+    KOKOMAE: [35.3065, 139.5005], ENOSHIMA: [35.2995, 139.4800], YOKOHAMA_ST: [35.4658, 139.6223],
+    RAMEN_MUSEUM: [35.5100, 139.6150], SHINYOKO_ST: [35.5070, 139.6175],
+    NAGOYA_ST: [35.1709, 136.8815], IBIS: [35.1690, 136.8850], NORITAKE: [35.1803, 136.8810],
+    BASELAYER: [35.1680, 136.9050], GHIBLI: [35.1700, 137.0870], HORAIKEN: [35.1665, 136.9075],
+    MIDLAND: [35.1700, 136.8855], MIRAI: [35.1723, 136.9083], TAKAYAMA: [36.1400, 137.2600],
+    SHIRAKAWA: [36.2570, 136.9060], YABATON: [35.1630, 136.9055], MAGOME: [35.5270, 137.5650],
+    GERO: [35.8060, 137.2440], DONKI_SAKAE: [35.1692, 136.9095], KISHIMEN: [35.1675, 136.9065],
+    YAMACHAN: [35.1662, 136.9085], CASTLE: [35.1856, 136.8992], OSU: [35.1595, 136.9020],
+    NGO: [34.8584, 136.8054],
+  };
+
+  /**
+   * 샘플 일정. rows = [id, day, time, category, title, memo, recommended, geo]
+   * id 는 'demo-N' 으로 고정 — 일정을 옮겨도 바꾸지 않음 (§9)
+   */
+  window.createDemoPlan = function () {
+    const C = window.TRIP_CONFIG;
+    const rows = [
+      // Day 1 — 1/2 (토) 인천 → 신치토세 → 오타루
+      [1, 1, '06:00', 'MOVE', '인천공항 제2터미널 도착 · 체크인', '출발 2시간 전 도착 (대한항공은 T2)', true, P.ICN],
+      [2, 1, '08:00', 'MOVE', '대한항공 인천 → 신치토세 (08:00~10:45)', 'ICN→CTS 약 2시간 45분', false, P.ICN],
+      [3, 1, '11:00', 'MOVE', '신치토세공항 도착 · 입국심사', '입국심사 후 국내선 터미널로 도보 이동', false, P.CTS],
+      [4, 1, '11:15', 'ETC', 'ANA 기념품점 구경 (국내선 터미널)', '약 30분', false, P.CTS],
+      [5, 1, '11:50', 'MOVE', 'JR 쾌속 에어포트 → 오타루', '신치토세공항→오타루 약 75분 (직통 아니면 삿포로 환승)', true, P.OTARU_ST],
+      [6, 1, '13:10', 'HOTEL', '도미 인 프리미엄 오타루 · 짐 맡기기', '오타루역 앞 도보 1분, 조식 포함 1박', false, P.DORMY],
+      [7, 1, '13:30', 'FOOD', '점심: 오타루 삼각시장 해산물덮밥', '역 바로 옆 시장, 카이센동', true, P.SANKAKU],
+      [8, 1, '14:30', 'TOUR', '치이카와 모구모구 혼포 오타루점', '60~120분 예상, 역→사카이마치 도보 약 20분', false, P.CHII_OTARU],
+      [9, 1, '16:15', 'FOOD', '가마에이 오뎅(어묵) 공장직매점', '갓 튀긴 어묵 간식, 도보 약 5분', false, P.KAMAEI],
+      [10, 1, '16:45', 'TOUR', '르타오 본점', '메르헨 교차로, 더블 프로마주 치즈케이크', false, P.LETAO],
+      [11, 1, '17:15', 'TOUR', '오타루 오르골당 본관', '르타오 맞은편, 증기시계 포토존', false, P.ORGEL],
+      [12, 1, '18:00', 'TOUR', '오타루 운하 야경 산책', '오르골당→도보 약 15분, 가스등 포토존', false, P.CANAL],
+      [13, 1, '19:00', 'FOOD', '저녁: 와규 쿠로사와', '운하→도보 이동', false, P.KUROSAWA],
+      [14, 1, '21:00', 'HOTEL', '체크인 · 대욕장에서 피로 풀기', '휴식 및 취침', false, P.DORMY],
+
+      // Day 2 — 1/3 (일) 오타루 → 삿포로
+      [15, 2, '08:00', 'FOOD', '아침: 도미 인 호텔 조식', '조식 포함', false, P.DORMY],
+      [16, 2, '10:00', 'HOTEL', '체크아웃 · 프런트에 짐 맡기기', '15:00 스스키노 도착 목표로 관광', false, P.DORMY],
+      [17, 2, '10:20', 'TOUR', '(A안 · 어제 못 갔으면) 치이카와 모구모구 혼포 오타루점', '어제 방문했으면 B안으로', false, P.CHII_OTARU],
+      [18, 2, '10:20', 'TOUR', '(B안 · 어제 다녀왔으면) 기타이치 글라스 3호관 · 사카이마치 거리', '석유램프 홀 카페 포토존', true, P.KITAICHI],
+      [19, 2, '12:00', 'FOOD', '점심: 오타루 스시야도리(초밥 거리)', '사카이마치→도보 약 10분', true, P.SUSHI_ST],
+      [20, 2, '13:30', 'MOVE', '짐 찾기 → JR 오타루 → 삿포로 → 지하철 스스키노', 'JR 쾌속 약 35분 + 난보쿠선 2정거장', true, P.SAPPORO_ST],
+      [21, 2, '14:45', 'HOTEL', '퀸테사 호텔 삿포로 스스키노 63 체크인', '5박(1/3~1/8), 조식 없음', false, P.QUINTESSA],
+      [22, 2, '17:00', 'FOOD', '저녁: 징기스칸 히츠지자', '숙소→도보 이동', false, P.HITSUJIZA],
+      [23, 2, '19:00', 'TOUR', '스스키노 니카 간판 교차로 포토존', '삿포로 대표 야경 스폿', true, P.NIKKA],
+      [24, 2, '19:20', 'ETC', '다누키코지 상점가 산책·쇼핑', '아케이드라 눈 와도 OK', true, P.TANUKI],
+      [25, 2, '20:30', 'FOOD', '디저트: 시메 파르페 (스스키노 파르페 전문점)', '삿포로 밤 디저트 문화, 대기 고려', true, P.PARFAIT],
+      [26, 2, '21:30', 'HOTEL', '숙소 복귀 · 휴식', '', true, P.QUINTESSA],
+
+      // Day 3 — 1/4 (월) 삿포로 시내
+      [27, 3, '10:00', 'TOUR', '시로이 코이비토 파크', '스스키노→오도리 환승→도자이선 미야노사와 약 25분', true, P.SHIROI],
+      [28, 3, '12:30', 'FOOD', '점심: 원조 라멘 요코초 (스스키노)', '미야노사와→스스키노 약 30분', true, P.RAMEN_YOKOCHO],
+      [29, 3, '14:00', 'TOUR', '삿포로 시계탑', '외관 포토존, 길 건너편에서 촬영', true, P.CLOCK],
+      [30, 3, '14:40', 'TOUR', '오도리 공원 · 삿포로 TV 타워 전망대', '시계탑→도보 약 5분', true, P.TVTOWER],
+      [31, 3, '16:00', 'ETC', '삿포로역 쇼핑 (다이마루·스텔라플레이스)', '오도리→도보/지하철 약 10분', true, P.SAPPORO_ST],
+      [32, 3, '18:00', 'FOOD', '저녁: 카니자 (All you can eat crab KANIZA Sapporo)', '게 무제한, 삿포로역→지하철 스스키노', false, P.KANIZA],
+      [33, 3, '19:45', 'ETC', '돈키호테 다누키코지 · 내일 투어 간식 구입', '간단한 저녁 일정, 핫팩·간식', true, P.DONKI_SAP],
+      [34, 3, '20:30', 'HOTEL', '숙소 복귀 · 일찍 취침', '내일 07:20 오도리공원 집결', true, P.QUINTESSA],
+
+      // Day 4 — 1/5 (화) 버스투어 ① 아사히야마·비에이
+      [35, 4, '06:55', 'MOVE', '숙소 출발 → 오도리공원 집결지', '스스키노→오도리 도보 약 15분 (눈길)', true, P.QUINTESSA],
+      [36, 4, '07:20', 'MOVE', '버스투어 집결 (오도리공원, 07:30 출발)', '07:20까지 집결', false, P.ODORI_BUS],
+      [37, 4, '10:30', 'TOUR', '아사히야마 동물원', '투어 일정 (시각은 예상)', false, P.ASAHIYAMA],
+      [38, 4, '13:30', 'TOUR', '흰수염폭포 (시로히게 폭포)', '투어 일정', false, P.SHIROHIGE],
+      [39, 4, '14:30', 'TOUR', '크리스마스트리 나무 (비에이)', '투어 일정', false, P.XTREE],
+      [40, 4, '15:10', 'TOUR', '사계채의 언덕 (시키사이노오카)', '투어 일정', false, P.SHIKISAI],
+      [41, 4, '18:15', 'MOVE', '스스키노역 하차 (18:00~18:30)', '', false, P.SUSUKINO_ST],
+      [42, 4, '18:45', 'FOOD', '저녁: 미소라멘 스미레 스스키노점', '삿포로 미소라멘 대표 가게', true, P.SUMIRE],
+      [43, 4, '20:00', 'HOTEL', '숙소 복귀 · 스파에서 휴식', '', true, P.QUINTESSA],
+
+      // Day 5 — 1/6 (수) 버스투어 ② 비에이·후라노 (늦은 귀가)
+      [44, 5, '10:00', 'FOOD', '아침 겸 점심: 니조시장 카이센동', '숙소→도보 약 10분, 투어가 길어 든든하게', true, P.NIJO],
+      [45, 5, '11:00', 'ETC', '편의점 간식·음료 챙기기', '귀가 22시 이후 — 저녁 대용 간식 필수', true, P.NIJO],
+      [46, 5, '11:40', 'MOVE', '버스투어 집결 (오도리공원, 11:50 출발)', '11:40까지 집결', false, P.ODORI_BUS],
+      [47, 5, '14:30', 'TOUR', '사계채의 언덕', '투어 일정 (시각은 예상)', false, P.SHIKISAI],
+      [48, 5, '15:20', 'TOUR', '크리스마스트리 나무', '투어 일정', false, P.XTREE],
+      [49, 5, '16:00', 'TOUR', '흰수염폭포', '투어 일정', false, P.SHIROHIGE],
+      [50, 5, '16:40', 'TOUR', '청의 호수 (아오이이케) 라이트업', '투어 일정, 일몰 후 라이트업', false, P.AOIIKE],
+      [51, 5, '18:30', 'TOUR', '닝구르 테라스', '투어 일정, 숲속 공방 상점 야간 조명', false, P.NINGLE],
+      [52, 5, '19:00', 'FOOD', '저녁: 투어 중 간식으로 해결', '챙긴 간식 + 휴게소·주변 매점', true, P.NINGLE],
+      [53, 5, '22:10', 'MOVE', '오도리역 하차', '', false, P.ODORI_BUS],
+      [54, 5, '22:30', 'HOTEL', '숙소 복귀 · 휴식', '오도리→도보 약 15분', false, P.QUINTESSA],
+
+      // Day 6 — 1/7 (목) 삿포로 시내 (추천)
+      [55, 6, '10:30', 'TOUR', '홋카이도 신궁 · 마루야마 공원 설경', '도자이선 마루야마코엔역→도보 약 15분', true, P.JINGU],
+      [56, 6, '12:00', 'FOOD', '점심: 마루야마 카페 거리 브런치', '신궁→도보 약 10분', true, P.MARUYAMA],
+      [57, 6, '13:30', 'TOUR', '삿포로 맥주 박물관 · 삿포로 가든 파크', '붉은 벽돌 건물 포토존, 지하철+도보 약 30분', true, P.BEER],
+      [58, 6, '16:00', 'TOUR', '모이와산 로프웨이 · 일몰~야경', '노면전차 로프웨이이리구치 하차, 일몰 약 16시 20분', true, P.MOIWA],
+      [59, 6, '18:30', 'FOOD', '저녁: 스스키노 해산물 이자카야 (로바타야키)', '노면전차로 스스키노 약 25분', true, P.IZAKAYA_SAP],
+      [60, 6, '20:30', 'HOTEL', '숙소 복귀 · 짐 정리', '내일 체크아웃', true, P.QUINTESSA],
+
+      // Day 7 — 1/8 (금) 삿포로 → 신치토세 → 하네다 → 주조
+      [61, 7, '10:30', 'HOTEL', '체크아웃', '', false, P.QUINTESSA],
+      [62, 7, '11:30', 'FOOD', '아침 겸 점심: 수프카레 (GARAKU 추천)', '숙소→도보 약 10분, 대기 길면 공항 내 수프카레', false, P.GARAKU],
+      [63, 7, '12:40', 'MOVE', '지하철 → 삿포로역 → JR 쾌속 에어포트 → 신치토세공항', '삿포로역→공항 약 37분', true, P.CTS],
+      [64, 7, '13:30', 'ETC', '국내선 터미널 둘러보기 · ANA 기념품점 재방문', '출발 2시간 전 공항 도착', false, P.CTS],
+      [65, 7, '15:00', 'MOVE', '보안검색 · 탑승구 이동', '출발 45분 전', true, P.CTS],
+      [66, 7, '15:45', 'MOVE', 'JAL 신치토세 → 하네다 (15:45~17:35)', '하네다 제1터미널 도착', false, P.CTS],
+      [67, 7, '17:35', 'MOVE', '하네다공항 도착', '', false, P.HND],
+      [68, 7, '18:00', 'MOVE', '하네다 → 주조역 (게이큐·JR)', '시나가와→이케부쿠로→사이쿄선 주조, 약 70분', true, P.JUJO],
+      [69, 7, '19:15', 'HOTEL', '주조역 인근 민박 체크인 (3박)', '정확한 위치 미정', false, P.JUJO],
+      [70, 7, '19:45', 'FOOD', '저녁: 주조 긴자 상점가 주변', '숙소 근처 레트로 상점가 — 시내까지 가지 않고 가볍게', true, P.JUJO_GINZA],
+
+      // Day 8 — 1/9 (토) 가와고에
+      [71, 8, '08:50', 'MOVE', '주조 → JR 사이쿄선 → 가와고에', '환승 없이 약 40분, 역→버스/도보 약 15분', true, P.KAWAGOE_ST],
+      [72, 8, '10:00', 'TOUR', '치이카와 모구모구 혼포 가와고에점 (오픈런)', '오픈 시간 맞춰, 무리하지 않기', false, P.CHII_KAWAGOE],
+      [73, 8, '11:30', 'TOUR', '도키노카네(시간의 종) · 구라즈쿠리 거리', '에도 거리 포토존', true, P.TOKI],
+      [74, 8, '12:15', 'FOOD', '점심: 가와고에 장어덮밥', '가와고에 명물 우나기', true, P.UNAGI],
+      [75, 8, '13:45', 'TOUR', '가시야 요코초 (과자 골목)', '막과자·고구마 간식', true, P.KASHIYA],
+      [76, 8, '14:45', 'TOUR', '가와고에 히카와 신사', '도미 오미쿠지, 도보 약 15분', true, P.HIKAWA],
+      [77, 8, '16:30', 'MOVE', '가와고에 → 주조 숙소 복귀 · 휴식', '사이쿄선 약 40분', true, P.JUJO],
+      [78, 8, '20:00', 'FOOD', '저녁: 스시 오마카세 (도쿄 시내, 상호 미정)', '예약 시간 엄수', false, null],
+      [79, 8, '22:00', 'ETC', '근처 야경 산책 후 숙소 복귀', '오마카세 위치에 맞춰 가볍게', true, P.JUJO],
+
+      // Day 9 — 1/10 (일) 도쿄 치이카와 굿즈 헌팅 + 관광
+      [80, 9, '09:00', 'MOVE', '숙소 출발 → 이케부쿠로', '사이쿄선 약 5분', false, P.IKEBUKURO],
+      [81, 9, '10:00', 'ETC', '치이카와 굿즈 헌팅 ①: 이케부쿠로 선샤인시티', '캐릭터숍 밀집 쇼핑몰', false, P.SUNSHINE],
+      [82, 9, '11:30', 'MOVE', '이케부쿠로 → 오나리몬 (스가모 환승 도에이 미타선)', '약 40분', true, P.SHIBA],
+      [83, 9, '12:10', 'TOUR', '낮 도쿄 타워 포토존 (시바공원)', '', false, P.SHIBA],
+      [84, 9, '12:50', 'FOOD', '점심: 다이몬·하마마쓰초 주변', '도쿄 타워→도보 약 10분', true, P.DAIMON],
+      [85, 9, '13:50', 'MOVE', '다이몬 → 아사쿠사 (도에이 아사쿠사선)', '환승 없이 약 20분', true, P.SENSOJI],
+      [86, 9, '14:15', 'TOUR', '아사쿠사 센소지 · 가미나리몬 · 나카미세', '', false, P.SENSOJI],
+      [87, 9, '15:40', 'TOUR', '도쿄 스카이트리 · 솔라마치 (굿즈 헌팅 ②)', '아사쿠사→도보 약 20분', false, P.SKYTREE],
+      [88, 9, '17:30', 'ETC', '치이카와 굿즈 헌팅 ③: 도쿄역 캐릭터 스트리트', '오시아게→한조몬선 약 20분', true, P.TOKYO_ST],
+      [89, 9, '18:45', 'FOOD', '저녁: 도쿄 라멘 스트리트 (도쿄역 지하)', '', true, P.TOKYO_ST],
+      [90, 9, '20:00', 'TOUR', '밤 도쿄 타워 포토존 (라이트업)', 'JR 하마마쓰초 + 도보 약 15분', false, P.SHIBA],
+      [91, 9, '21:00', 'HOTEL', '숙소 복귀 · 휴식', '하마마쓰초→주조 약 45분', false, P.JUJO],
+
+      // Day 10 — 1/11 (월·성인의 날) 도쿄 → 요코하마
+      [92, 10, '10:00', 'MOVE', '체크아웃 → 요코하마 간나이로 이동', '이케부쿠로→쇼난신주쿠라인 요코하마→네기시선 간나이, 약 70분', false, P.JUJO],
+      [93, 10, '11:15', 'HOTEL', 'OMO7 요코하마 · 짐 맡기기', '간나이역 앞, 조식 포함 2박', false, P.OMO7],
+      [94, 10, '12:00', 'FOOD', '점심: 요코하마 차이나타운', '간나이→도보 약 10분, 샤오롱바오·만두', true, P.CHINATOWN],
+      [95, 10, '13:30', 'TOUR', '야마시타 공원 → 아카렌가 창고', '바다 산책로 포토존', true, P.AKARENGA],
+      [96, 10, '15:00', 'HOTEL', 'OMO7 요코하마 체크인', '', false, P.OMO7],
+      [97, 10, '15:30', 'ETC', 'OMO 레인저 액티비티 체험', '프로그램·시간은 프런트 확인', false, P.OMO7],
+      [98, 10, '18:00', 'FOOD', '저녁: 노게 이자카야 거리', '사쿠라기초역 근처, 숙소→도보 약 15분', true, P.NOGE],
+      [99, 10, '20:30', 'ETC', 'OMO7 클럽 일정 참가', '시간은 현지 확인', false, P.OMO7],
+
+      // Day 11 — 1/12 (화) 가마쿠라 · 에노시마
+      [100, 11, '08:00', 'FOOD', '아침: OMO7 호텔 조식', '조식 포함', true, P.OMO7],
+      [101, 11, '09:00', 'MOVE', '간나이 → 요코하마 → JR 요코스카선 가마쿠라', '약 40분', true, P.KAMAKURA_ST],
+      [102, 11, '10:00', 'TOUR', '치이카와 모구모구 혼포 가마쿠라점 (오픈런)', '고마치도리, 무리하지 않기', false, P.CHII_KAMA],
+      [103, 11, '11:30', 'TOUR', '쓰루가오카 하치만구', '고마치도리→도보 약 10분', true, P.HACHIMANGU],
+      [104, 11, '12:30', 'FOOD', '점심: 시라스동 (가마쿠라 명물)', '가마쿠라역 주변', true, P.SHIRASU],
+      [105, 11, '13:40', 'TOUR', '에노덴 → 하세 · 가마쿠라 대불(고토쿠인)', '가마쿠라→하세 약 5분 + 도보', true, P.DAIBUTSU],
+      [106, 11, '15:00', 'TOUR', '가마쿠라코코마에 건널목 (슬램덩크 포토존)', '에노덴 하세→가마쿠라코코마에 약 10분', true, P.KOKOMAE],
+      [107, 11, '16:00', 'TOUR', '에노시마 · 일몰과 겨울 일루미네이션', '에노덴 에노시마역→도보, 일몰 약 16시 50분', true, P.ENOSHIMA],
+      [108, 11, '18:30', 'MOVE', '에노시마 → 후지사와 → 요코하마', '약 40분', true, P.YOKOHAMA_ST],
+      [109, 11, '19:15', 'FOOD', '저녁: 요코하마 이에케이 라멘 (요코하마역 주변)', '요코하마 대표 진한 돈코츠쇼유', true, P.YOKOHAMA_ST],
+      [110, 11, '20:30', 'HOTEL', '숙소 복귀 · 휴식', '요코하마→간나이 네기시선 약 5분', true, P.OMO7],
+
+      // Day 12 — 1/13 (수) 요코하마 → 나고야
+      [111, 12, '10:00', 'HOTEL', '체크아웃', '', false, P.OMO7],
+      [112, 12, '10:15', 'MOVE', '간나이 → 신요코하마 (시영 지하철 블루라인)', '환승 없이 약 25분', true, P.RAMEN_MUSEUM],
+      [113, 12, '11:00', 'FOOD', '아침 겸 점심: 신요코하마 라멘 박물관', '쇼와 레트로 포토존, 미니 라멘으로 여러 집', false, P.RAMEN_MUSEUM],
+      [114, 12, '12:45', 'MOVE', '신요코하마역 도착 (출발 30분 전)', '박물관→역 도보 약 5분', false, P.SHINYOKO_ST],
+      [115, 12, '13:18', 'MOVE', '신칸센 신요코하마 → 나고야 (13:18~14:39)', '', false, P.SHINYOKO_ST],
+      [116, 12, '14:39', 'MOVE', '나고야역 도착', '', false, P.NAGOYA_ST],
+      [117, 12, '15:00', 'HOTEL', '이비스 스타일 나고야 체크인', '나고야역 인근, 조식 없음 1박', false, P.IBIS],
+      [118, 12, '15:45', 'TOUR', '노리타케의 숲', '붉은 벽돌 공장·정원 포토존, 역→도보 약 15분', true, P.NORITAKE],
+      [119, 12, '17:30', 'HOTEL', '숙소 휴식', '', true, P.IBIS],
+      [120, 12, '19:00', 'FOOD', '저녁: 스시 오마카세 (나고야 시내, 상호 미정)', '예약 시간 엄수', false, null],
+      [121, 12, '21:00', 'ETC', '가벼운 저녁 산책 · 편의점 들러 숙소 복귀', '내일 아침 숙소 이동', true, P.IBIS],
+
+      // Day 13 — 1/14 (목) 지브리 파크
+      [122, 13, '08:00', 'MOVE', '체크아웃 → 사카에로 이동', '나고야→히가시야마선 사카에 약 5분', false, P.IBIS],
+      [123, 13, '08:30', 'HOTEL', '베이스 레이어 호텔 유니온 나고야 사카에 · 짐 맡기기', '조식 없음 3박, 체크인 전 짐만 보관', false, P.BASELAYER],
+      [124, 13, '08:50', 'MOVE', '사카에 → 후지가오카 → 리니모 → 아이치큐하쿠키넨코엔', '약 50분', true, P.GHIBLI],
+      [125, 13, '10:00', 'TOUR', '지브리 파크 입장 (오픈 시간)', '', false, P.GHIBLI],
+      [126, 13, '12:00', 'FOOD', '점심: 지브리 파크 내 푸드트럭', '', false, P.GHIBLI],
+      [127, 13, '13:00', 'TOUR', '지브리의 대창고 입장 (13:00 예약)', '', false, P.GHIBLI],
+      [128, 13, '17:00', 'MOVE', '지브리 파크 퇴장 → 사카에', '약 50분', false, P.GHIBLI],
+      [129, 13, '18:00', 'FOOD', '저녁: 히쓰마부시 (아쓰타 호라이켄 마쓰자카야점)', '사카에, 대기 시 번호표', false, P.HORAIKEN],
+      [130, 13, '19:30', 'HOTEL', '호텔 체크인', '', false, P.BASELAYER],
+      [131, 13, '20:15', 'TOUR', '미들랜드 스퀘어 스카이 프롬나드 야경', '사카에→나고야 히가시야마선 약 5분', false, P.MIDLAND],
+      [132, 13, '21:30', 'HOTEL', '숙소 복귀 · 휴식', '내일 07:40 미라이 타워 집결', false, P.BASELAYER],
+
+      // Day 14 — 1/15 (금) 버스투어 ③ 다카야마·시라카와고
+      [133, 14, '07:40', 'MOVE', '버스투어 집결 (주부전력 미라이 타워 1층, 07:50 출발)', '숙소→도보', false, P.MIRAI],
+      [134, 14, '11:00', 'TOUR', '다카야마 산마치 거리', '투어 일정 (시각은 예상)', false, P.TAKAYAMA],
+      [135, 14, '14:00', 'TOUR', '시라카와고 갓쇼즈쿠리 마을', '투어 일정', false, P.SHIRAKAWA],
+      [136, 14, '18:40', 'MOVE', '미라이 타워 하차', '', false, P.MIRAI],
+      [137, 14, '19:00', 'FOOD', '저녁: 미소카츠 야바톤 야바초 본점', '미라이 타워→도보 약 15분', false, P.YABATON],
+      [138, 14, '20:30', 'HOTEL', '숙소 복귀 · 휴식', '', false, P.BASELAYER],
+
+      // Day 15 — 1/16 (토) 버스투어 ④ 마고메주쿠·게로 온천
+      [139, 15, '08:15', 'MOVE', '버스투어 집결 (미라이 타워 1층, 08:25 출발)', '숙소→도보', false, P.MIRAI],
+      [140, 15, '11:00', 'TOUR', '마고메주쿠', '투어 일정, 나카센도 언덕 숙장 마을', false, P.MAGOME],
+      [141, 15, '14:00', 'TOUR', '게로 온천', '투어 일정', false, P.GERO],
+      [142, 15, '18:00', 'MOVE', '미라이 타워 하차', '', false, P.MIRAI],
+      [143, 15, '18:10', 'ETC', '돈키호테 쇼핑 (약 1시간)', '사카에 지점', false, P.DONKI_SAKAE],
+      [144, 15, '19:20', 'HOTEL', '숙소에 짐 두기', '', false, P.BASELAYER],
+      [145, 15, '19:40', 'FOOD', '저녁 ①: 기시멘', '나고야 명물 납작우동', false, P.KISHIMEN],
+      [146, 15, '20:40', 'FOOD', '저녁 ②: 이자카야 데바사키 (세카이노 야마짱 등)', '나고야식 닭날개 튀김', false, P.YAMACHAN],
+      [147, 15, '22:00', 'HOTEL', '숙소 복귀 · 짐 정리', '', false, P.BASELAYER],
+
+      // Day 16 — 1/17 (일) 나고야 → 인천
+      [148, 16, '09:30', 'HOTEL', '체크아웃 · 짐 맡기기', '', false, P.BASELAYER],
+      [149, 16, '10:00', 'TOUR', '나고야성', '사카에→메이조선 시야쿠쇼역 약 10분', false, P.CASTLE],
+      [150, 16, '12:00', 'TOUR', '오스 상점가 · 오스칸논', '쇼핑 (부족하면 여기서 마무리)', false, P.OSU],
+      [151, 16, '12:30', 'FOOD', '점심: 오스 상점가 먹거리', '길거리 음식·나고야 명물', true, P.OSU],
+      [152, 16, '14:15', 'HOTEL', '호텔에서 짐 찾기', '오스→사카에 도보 약 15분', true, P.BASELAYER],
+      [153, 16, '14:45', 'MOVE', '사카에 → 나고야역 → 메이테쓰 μSKY → 주부국제공항', '나고야역→공항 약 30분', true, P.NGO],
+      [154, 16, '16:00', 'MOVE', '주부국제공항 도착 (16:30까지)', '출발 2시간 이상 전 도착', false, P.NGO],
+      [155, 16, '18:20', 'MOVE', '대한항공 나고야 → 인천 (18:20~20:30)', '', false, P.NGO],
+      [156, 16, '20:30', 'ETC', '인천공항 도착 · 여행 끝', '수고했어요!', false, P.ICN],
+    ];
+
+    const schedules = rows.map(([n, day, time, category, title, memo, recommended, geo]) => {
+      const id = 'demo-' + n;
+      const item = { id, day, time, title, category, isCompleted: false };
+      if (memo) item.memo = memo;
+      if (recommended) item.recommended = true;
+      if (geo) item.geo = geo.slice();
+      const tip = window.buildDemoTip(id);
+      if (tip) item.tip = tip;
+      return item;
+    });
+
+    return {
+      id: C.planId,
+      title: C.title,
+      startDate: C.startDate,
+      endDate: C.endDate,
+      totalDays: 16,
+      demoRev: window.DEMO_PLAN_REV,
+      schedules,
+    };
+  };
+})();

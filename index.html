@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#c9d6ff">
+  <title>여행 플래너</title>
+  <link rel="icon" id="favicon" href="data:,">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <!-- 지도(일자별 이동 경로) — §12 요청으로 추가한 외부 리소스 (§13) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="header">
+    <div class="header__inner">
+      <div class="header__brand">
+        <span class="logo" id="logo" aria-hidden="true"></span>
+        <div>
+          <h1 class="header__title" id="tripTitle">여행 플래너</h1>
+          <p class="header__period" id="tripPeriod"></p>
+        </div>
+      </div>
+      <div class="header__actions">
+        <button type="button" class="btn btn--ghost" id="btnSummary">📋 전체 일정 요약</button>
+        <button type="button" class="btn btn--ghost" id="btnSample">↺ 샘플 데이터 불러오기</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs-wrap" aria-label="여행 일자">
+    <div class="tabs" id="tabs" role="tablist"></div>
+  </nav>
+
+  <main class="main">
+    <section class="timeline" id="timeline" role="tabpanel" aria-labelledby="dayHeading">
+      <div class="day-head">
+        <h2 class="day-head__title" id="dayHeading"></h2>
+        <p class="day-head__stats" id="dayStats"></p>
+      </div>
+
+      <details class="map-panel" id="mapPanel" open>
+        <summary class="map-panel__summary">
+          <span>🗺️ 이동 경로</span>
+          <span class="map-panel__count" id="mapCount"></span>
+        </summary>
+        <div class="map" id="map" role="region" aria-label="일자별 이동 경로 지도"></div>
+        <p class="map-panel__empty" id="mapEmpty" hidden></p>
+        <div class="map-panel__foot">
+          <a class="link" id="routeLink" href="#" target="_blank" rel="noopener">구글 지도로 경로 열기 ↗</a>
+          <button type="button" class="btn-sm" id="btnFitAll" hidden>전체 경로 보기</button>
+          <span class="map-panel__note">번호 = 방문 순서 · 점선 = 장거리 이동 · 좌표는 근사값</span>
+        </div>
+      </details>
+
+      <ol class="cards" id="cards"></ol>
+    </section>
+
+    <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+
+    <aside class="form-panel" id="formPanel" aria-labelledby="formTitle">
+      <div class="form-panel__head">
+        <h2 class="form-panel__title" id="formTitle">새 일정 등록</h2>
+        <button type="button" class="icon-btn form-panel__close" id="btnSheetClose" aria-label="닫기">✕</button>
+      </div>
+      <form id="scheduleForm" novalidate>
+        <div class="field">
+          <label for="fTime">시간</label>
+          <input type="time" id="fTime" value="09:00" required>
+        </div>
+        <div class="field">
+          <label for="fTitle">장소/활동명 <span class="req">*</span></label>
+          <input type="text" id="fTitle" maxlength="60" placeholder="예: 오타루 운하 야경 산책" autocomplete="off" aria-describedby="titleError">
+          <p class="field__error" id="titleError" hidden>장소/활동명을 입력해야 등록할 수 있습니다.</p>
+        </div>
+        <div class="field">
+          <span class="field__label" id="catLabel">카테고리</span>
+          <div class="badges" id="catBadges" role="radiogroup" aria-labelledby="catLabel"></div>
+        </div>
+        <div class="field">
+          <label for="fCost" id="costLabel">비용 (선택)</label>
+          <input type="number" id="fCost" min="0" inputmode="numeric" placeholder="예: 3000">
+        </div>
+        <div class="field">
+          <label for="fMemo">메모 (선택)</label>
+          <textarea id="fMemo" rows="3" maxlength="100" placeholder="예: 오타루역→도보 약 15분"></textarea>
+          <p class="field__counter"><span id="memoCount">0</span>/100</p>
+        </div>
+        <div class="field">
+          <label for="fGeo">지도 좌표 (선택)</label>
+          <input type="text" id="fGeo" placeholder="예: 43.1993, 141.0008" autocomplete="off" aria-describedby="geoHelp geoError">
+          <p class="field__help" id="geoHelp">구글 지도에서 장소를 우클릭하면 나오는 "위도, 경도"를 붙여넣으면 이동 경로에 표시됩니다.</p>
+          <p class="field__error" id="geoError" hidden>좌표는 "위도, 경도" 형식으로 입력하세요.</p>
+        </div>
+        <div class="form-panel__actions">
+          <button type="button" class="btn" id="btnCancelEdit" hidden>취소</button>
+          <button type="submit" class="btn btn--primary" id="btnSubmit">일정 등록</button>
+        </div>
+      </form>
+    </aside>
+  </main>
+
+  <button type="button" class="fab" id="fab" aria-label="일정 추가">＋ 일정 추가</button>
+
+  <dialog class="dialog dialog--summary" id="summaryDialog" aria-labelledby="summaryTitle">
+    <div class="dialog__head">
+      <h2 id="summaryTitle">전체 일정 요약</h2>
+      <button type="button" class="icon-btn" data-close aria-label="닫기">✕</button>
+    </div>
+    <div class="dialog__body" id="summaryBody"></div>
+  </dialog>
+
+  <dialog class="dialog dialog--tip" id="tipDialog" aria-labelledby="tipTitle">
+    <div class="dialog__head">
+      <h2 id="tipTitle">TIP</h2>
+      <button type="button" class="icon-btn" data-close aria-label="닫기">✕</button>
+    </div>
+    <div class="dialog__body" id="tipBody"></div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
