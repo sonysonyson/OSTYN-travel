@@ -39,7 +39,19 @@
    * 샘플 일정 구성 변경 이력 (§9). 키 = 새 DEMO_PLAN_REV
    * 예) 2: { remove: ['demo-17'], reschedule: ['demo-30'], add: ['demo-157'] }, // 2027-01-01 사유
    */
-  const DEMO_PLAN_MIGRATIONS = {};
+  const DEMO_PLAN_MIGRATIONS = {
+    // 2026-12-25 사용자 수정 요청: Day1·2·6~12 재구성, OMO7 타임테이블 우선
+    2: {
+      remove: ['demo-7', 'demo-19', 'demo-57', 'demo-58', 'demo-80', 'demo-82', 'demo-85', 'demo-86', 'demo-90', 'demo-91'],
+      reschedule: [
+        'demo-8', 'demo-9', 'demo-10', 'demo-11', 'demo-16', 'demo-22', 'demo-23', 'demo-24', 'demo-25', 'demo-26',
+        'demo-55', 'demo-56', 'demo-59', 'demo-62', 'demo-63', 'demo-64', 'demo-77', 'demo-78', 'demo-79',
+        'demo-81', 'demo-83', 'demo-84', 'demo-87', 'demo-88', 'demo-89', 'demo-92', 'demo-93', 'demo-94',
+        'demo-95', 'demo-96', 'demo-97', 'demo-98', 'demo-99', 'demo-100', 'demo-111', 'demo-112', 'demo-113',
+      ],
+      add: ['demo-157', 'demo-158', 'demo-159', 'demo-160', 'demo-161', 'demo-162', 'demo-163', 'demo-164'],
+    },
+  };
 
   const MOBILE_MQ = window.matchMedia('(max-width: 899px)');
 
