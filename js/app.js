@@ -51,6 +51,14 @@
       ],
       add: ['demo-157', 'demo-158', 'demo-159', 'demo-160', 'demo-161', 'demo-162', 'demo-163', 'demo-164'],
     },
+    // 2026-12-27 사용자 수정 요청: Day9(1/10) 이케부쿠로→신주쿠→하라주쿠→시부야 치이카와 투어로 교체
+    3: {
+      remove: ['demo-81', 'demo-84', 'demo-87', 'demo-88', 'demo-89'],
+      add: [
+        'demo-165', 'demo-166', 'demo-167', 'demo-168', 'demo-169', 'demo-170', 'demo-171',
+        'demo-172', 'demo-173', 'demo-174', 'demo-175', 'demo-176', 'demo-177', 'demo-178',
+      ],
+    },
   };
 
   const MOBILE_MQ = window.matchMedia('(max-width: 899px)');
