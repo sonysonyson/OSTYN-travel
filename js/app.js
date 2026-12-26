@@ -59,6 +59,15 @@
         'demo-172', 'demo-173', 'demo-174', 'demo-175', 'demo-176', 'demo-177', 'demo-178',
       ],
     },
+    // 2026-12-27 사용자 수정 요청: Day9 순서를 신주쿠→하라주쿠→시부야→이케부쿠로로 변경
+    4: {
+      remove: ['demo-167', 'demo-169'],
+      reschedule: [
+        'demo-165', 'demo-166', 'demo-168', 'demo-170', 'demo-171', 'demo-172',
+        'demo-173', 'demo-174', 'demo-175', 'demo-176', 'demo-177', 'demo-178',
+      ],
+      add: ['demo-179', 'demo-180'],
+    },
   };
 
   const MOBILE_MQ = window.matchMedia('(max-width: 899px)');
