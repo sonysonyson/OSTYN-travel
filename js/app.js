@@ -68,6 +68,12 @@
       ],
       add: ['demo-179', 'demo-180'],
     },
+    // 2026-12-27 사용자 수정 요청: Day5(1/6) 버스투어 시간·코스 변경 (TV 타워 08:40 집결), 니조시장 삭제
+    5: {
+      remove: ['demo-44', 'demo-47', 'demo-50'],
+      reschedule: ['demo-45', 'demo-46', 'demo-48', 'demo-49', 'demo-51', 'demo-52', 'demo-53', 'demo-54'],
+      add: ['demo-181', 'demo-182'],
+    },
   };
 
   const MOBILE_MQ = window.matchMedia('(max-width: 899px)');
