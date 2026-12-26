@@ -74,6 +74,11 @@
       reschedule: ['demo-45', 'demo-46', 'demo-48', 'demo-49', 'demo-51', 'demo-52', 'demo-53', 'demo-54'],
       add: ['demo-181', 'demo-182'],
     },
+    // 2026-12-27 사용자 수정 요청: Day9 시부야 스카이 삭제, 하라주쿠→이케부쿠로 시간 재배분
+    6: {
+      remove: ['demo-175', 'demo-177'],
+      reschedule: ['demo-166', 'demo-168', 'demo-174', 'demo-176', 'demo-178', 'demo-180'],
+    },
   };
 
   const MOBILE_MQ = window.matchMedia('(max-width: 899px)');
